@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <title>微型 Pascal 编译器前端</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #f5f7fa; margin: 0; padding: 20px; }
+        .container { display: flex; gap: 20px; max-width: 1500px; margin: 0 auto; height: 90vh;}
+        .col { flex: 1; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+        textarea { width: 100%; height: 280px; padding: 10px; font-family: Consolas, monospace; font-size: 15px; border: 1px solid #ccc; border-radius: 5px; resize: none; box-sizing: border-box;}
+        button { padding: 12px; background: #007bff; color: white; border: none; border-radius: 5px; font-size: 16px; cursor: pointer; font-weight: bold;}
+        button:hover { background: #0056b3; }
+        .box { background: white; padding: 15px; border-radius: 5px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); overflow-y: auto; font-family: Consolas, monospace; flex: 1;}
+        .error { color: #dc3545; font-weight: bold; }
+        .success { color: #28a745; font-weight: bold; }
+        h3 { margin: 0; color: #333; font-size: 16px; padding-bottom: 5px; border-bottom: 2px solid #eee;}
+        pre { margin: 0; font-size: 13px; color: #333;}
+    </style>
+</head>
+<body>
+<h2 style="text-align: center; margin-top: 0; color: #333;">题目5：类 Pascal 微型编译器前端实现</h2>
+<div class="container">
+    <div class="col">
+        <h3>📝 源代码输入</h3>
+        <textarea id="sourceCode">PROGRAM Test;
+VAR
+  a, b, c : INTEGER;
+  flag : BOOLEAN;
+BEGIN
+  a := 10;
+  b := a + 20 * c;
+  IF a > b THEN
+    a := a + 1
+  ELSE
+    b := b + 1;
+  WHILE a < 100 DO
+  BEGIN
+    a := a + 1;
+    b := b * 2;
+  END;
+  WRITE(b);
+END.</textarea>
+        <button onclick="compile()">执行编译 (Lex -> Parse -> Semantic -> ICG)</button>
+
+        <h3>🚦 编译状态</h3>
+        <div id="status" class="box" style="flex: 0 0 60px;">等待编译...</div>
+
+        <h3>🔤 词法分析 (Token 序列)</h3>
+        <div id="tokensBox" class="box"></div>
+    </div>
+
+    <div class="col">
+        <h3>🌳 语法分析 (抽象语法树 AST)</h3>
+        <div class="box">
+            <pre id="astBox">// 点击编译后生成 AST</pre>
+        </div>
+    </div>
+
+    <div class="col">
+        <h3>📚 语义分析 (符号表)</h3>
+        <div id="symbolBox" class="box" style="flex: 0 0 150px;"></div>
+
+        <h3>⚙️ 中间代码生成 (四元式)</h3>
+        <div id="quadBox" class="box"></div>
+    </div>
+</div>
+
+<script>
+    async function compile() {
+        const code = document.getElementById('sourceCode').value;
+        const statusBox = document.getElementById('status');
+        const tokensBox = document.getElementById('tokensBox');
+        const astBox = document.getElementById('astBox');
+        const symbolBox = document.getElementById('symbolBox');
+        const quadBox = document.getElementById('quadBox');
+
+        statusBox.innerHTML = "正在深度编译中...";
+        tokensBox.innerHTML = ""; astBox.innerHTML = ""; symbolBox.innerHTML = ""; quadBox.innerHTML = "";
+
+        try {
+            const response = await fetch('/api/compiler/run', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ sourceCode: code })
+            });
+            const result = await response.json();
+
+            if (result.success) {
+                statusBox.innerHTML = `<span class="success">✅ 编译成功！所有模块正常通过。</span>`;
+
+                // 1. 渲染 Token
+                tokensBox.innerHTML = result.tokens.map(t =>
+                    `&lt;<span style="color:#0056b3">${t.type}</span>, <b>${t.lexeme}</b>&gt;`
+                ).join('<br>');
+
+                // 2. 渲染 AST (将其转为带缩进的友好 JSON 字符串)
+                astBox.textContent = JSON.stringify(result.ast, null, 2);
+
+                // 3. 渲染符号表
+                let symHtml = '<table style="width:100%; text-align:left; border-collapse: collapse;"><tr><th style="border-bottom:1px solid #ddd; padding:5px;">标识符</th><th style="border-bottom:1px solid #ddd; padding:5px;">数据类型</th></tr>';
+                for (const [key, value] of Object.entries(result.symbolTable)) {
+                    symHtml += `<tr><td style="padding:5px;"><b>${key}</b></td><td style="color:#d63384; padding:5px;">${value}</td></tr>`;
+                }
+                symHtml += '</table>';
+                symbolBox.innerHTML = symHtml;
+
+                // 4. 渲染四元式
+                quadBox.innerHTML = result.quads.map((q, index) => {
+                    if (q.op === 'LABEL') return `<br><strong style="color:#0056b3;">${q.result}:</strong>`;
+                    return `<span style="color:#999; display:inline-block; width:20px;">${index}</span> (${q.op}, ${q.arg1}, ${q.arg2}, <b>${q.result}</b>)`;
+                }).join('<br>');
+
+            } else {
+                statusBox.innerHTML = `<span class="error">❌ 发现异常：<br>${result.errorMessage}</span>`;
+            }
+        } catch (error) {
+            statusBox.innerHTML = `<span class="error">❌ 服务无响应，请确保 Spring Boot 已启动。</span>`;
+        }
+    }
+</script>
+</body>
+</html>
